@@ -27,12 +27,12 @@ pools:
 ```
 `allow` lists permitted subnets.
 
-`name` can be anything you want that is allowed by `dnsdist`. If stick to
+`name` can be anything you want that is allowed by `dnsdist`. If you stick to
 lowercase alpha, you should be safe. The special name `default` indicates the default pool.
-The default pool gets any query that didn't match any other pool.
+The default pool gets any query that didn't match any other pool, so doesn't have a list of domains to filter on.
 
-Then it sets up two "pools", the first pool is the default pool as it
-has no `domains`, the second pool has a single server and only handles queries for the domain
+This example has two "pools", the first pool is the default pool &
+has no `domains`, the second pool has a single server and only handles queries for domains ending
 `webmail.me`.
 
 If there is a list of domains, the first domain will be used for health checks.
@@ -42,7 +42,7 @@ automatic selection of the first domain.
 
 Health checks always ask for the `SOA` record.
 
-If no `test` domain is specified for the default pool, it falls back to the dnsdist default.
+If no `test` domain is specified for the default pool, it falls back to the `dnsdist` default.
 
 ## Metrics
 
