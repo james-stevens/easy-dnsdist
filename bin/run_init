@@ -1,0 +1,4 @@
+#! /bin/sh
+
+mkdir -p /opt/data/logs /opt/data/etc
+exec /sbin/init

@@ -1,0 +1,10 @@
+#! /bin/sh
+
+conf="/run/dnsdist.conf"
+/usr/local/bin/make_lua_conf /opt/data/etc/easy-dnsdist.yaml > ${conf}
+if ! dnsdist --config ${conf} --check-config 2>&1 | logger -t dnsdist-check-config
+	then
+		exec sleep 15151
+	fi
+
+exec dnsdist --config ${conf} -u dnsdist -g dnsdist >/dev/null 2>&1

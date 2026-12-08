@@ -1,0 +1,12 @@
+#! /bin/sh
+
+exec docker run \
+	--env "SYSLOG_STDOUT=Y" \
+	--env "DNSDIST_STATS_KEY=MyKey" \
+	--env "DNSDIST_STATS_ACL=0.0.0.0/0" \
+	--ulimit nofile=65536:65536 \
+	-v /opt/data/easy-dnsdist:/opt/data \
+	-p 192.168.1.145:53:53/udp \
+	-p 192.168.1.145:53:53 \
+	-p 192.168.1.145:8083:8083 \
+	-it easy-dnsdist $1
