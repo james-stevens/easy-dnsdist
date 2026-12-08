@@ -4,7 +4,7 @@ Simple container that just runs dnsdist
 This container is for running `dnsdist` as a proxy to a number of
 upstream DNS Servers, splitting queries by domain names.
 
-The upstream servers can be either authritative or recursive.
+The upstream servers can be either authoritative or recursive.
 
 Becasue of this very limited, but useful, functionality, it uses a
 very simple YAML config file format that gets translated
@@ -26,6 +26,10 @@ pools:
     domains: [ "webmail.me" ]
 ```
 `allow` lists permitted subnets.
+
+`name` can be anything you want that is allowed by `dnsdist`. If stick to
+lowercase alpha, you should be safe. The special name `default` indicates the default pool.
+The default pool gets any query that didn't match any other pool.
 
 Then it sets up two "pools", the first pool is the default pool as it
 has no `domains`, the second pool has a single server and only handles queries for the domain
