@@ -1,6 +1,8 @@
 # easy-dnsdist
 Simple container that just runs dnsdist
 
+This is based on Alpine v3.24, which runs `dnsdist 2.0.12 (Lua 5.4.8)`
+
 This container is for running `dnsdist` as a proxy to a number of
 upstream DNS Servers, splitting queries by domain names.
 
