@@ -39,3 +39,12 @@ automatic selection of the first domain.
 Health checks always ask for the `SOA` record.
 
 If no `test` domain is specified for the default pool, it falls back to the dnsdist default.
+
+## Metrics
+
+If you set both the environment variables `DNSDIST_STATS_KEY` and `DNSDIST_STATS_ACL` then
+`dnsdist` will enable Prometheus style metrics on port `8083`.
+
+`DNSDIST_STATS_KEY` : BASIC Authentication passsword
+
+`DNSDIST_STATS_ACL` : list of IPs/subnets permitted to collect metrics
