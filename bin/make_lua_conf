@@ -1,14 +1,17 @@
 #! /bin/sh
 
 conf=$1
-tmp="$(mktemp)"
-yq -o shell ${conf} > ${tmp}
+if test -z "${conf}"; then echo "ERROR: Usage: $0 <easy-conf.yaml>"; exit 1; fi
 
-awk '{
+yq -o props ${conf} | awk '{
 	x=index($0,"=");
-	v = substr($0,x+1)
-	if (substr(v,1,1)=="'"'"'") v = substr(v,2,length(v)-2)
-	vals[substr($0,1,x-1)] = v
+	if (x > 0) {
+		v = substr($0,x+2)
+		if (substr(v,1,1)=="'"'"'") v = substr(v,2,length(v)-2)
+		if (substr(v,1,1)=="\"") v = substr(v,2,length(v)-2)
+		t = substr($0,1,x-2)
+		if (t != "") vals[t] = v
+		}
 	}
 	END {
 	print "setLocal(\"0.0.0.0:53\", { reusePort = true })"
@@ -22,31 +25,56 @@ awk '{
 
 	printf "setACL({ "; pfx="";
 	for(i=0;i<100;i++) {
-		v = vals["allow_" i]
+		v = vals["allow." i]
 		if (v=="") break;
 		printf "%s\"%s\"",pfx,v; pfx=","
 		}
 	print "})"
-	for(pool=0;pool<100;pool++) {
-		t = "pools_" pool "_name"
-		name = vals[t]
+	if ((vals["allow_rd"]!="")&&((vals["allow_rd"]=="0")||(vals["allow_rd"]=="false")))
+		print "addAction(RDRule(), DropAction())"
+
+	for(p=0;p<100;p++) {
+		pool = "pools." p
+		name = vals[pool ".name"]
 		if (name=="") break;
+
+
+		if (vals[pool ".cache"]) {
+			printf "local %sCache = newPacketCache(%d, { maxTTL = 86400, minTTL = 0, temporaryFailureTTL = 60, staleTTL = 60 })\n",name,vals[pool ".cache"]
+			printf "getPool(\"%s\"):setCache(%sCache)\n",(name=="default")?"":name,name
+			}
+
+
 		for(addr=0;addr<100;addr++) {
-			t = "pools_" pool "_servers_" addr
+			t = pool ".servers." addr
 			a = vals[t]
 			if (a=="") break;
 			if (index(a,":")==0) a = a ":53"
-			if (name=="default") {
-				t = "pools_" pool "_test"
-				if (vals[t]!="")
-					printf "newServer({ address = \"%s\", name = \"%s-%d\", checkName=\"%s.\", checkType=\"SOA\" })\n",a,name,addr,vals[t]
-				else
-					printf "newServer({ address = \"%s\", name = \"%s-%d\" })\n",a,name,addr
-			} else {
-				t = "pools_" pool "_test"
-				if (vals[t] == "") t = "pools_" pool "_domains_" 0
-				printf "newServer({ address = \"%s\", name = \"%s-%d\", pool = \"%s\", checkName=\"%s.\", checkType=\"SOA\" })\n",
-					a,name,addr,name,vals[t]
+			start = sprintf("newServer({ address = \"%s\", name = \"%s-%d\"",a,name,addr)
+			tst = "";
+
+			if (vals[pool ".test"]!="") tst = vals[pool ".test"]
+			if (name != "default") {
+				pool_part=sprintf(", pool = \"%s\"",name);
+				tst = vals[pool ".domains.0"];
+				}
+			if (tst != "") test_part = sprintf(", checkName=\"%s.\", checkType=\"SOA\"",tst); else test_part="";
+			printf "%s%s%s })\n",start,pool_part,test_part
+
+			if (0) {
+				if (name=="default") {
+					t = pool ".test"
+					if (vals[t]!="")
+						printf "%s, checkName=\"%s.\", checkType=\"SOA\" })\n",start,vals[t]
+					else
+						printf "%s })\n",start
+				} else {
+					pool_part
+					t = pool ".test"
+					if (vals[t] == "") t = "pools_" pool "_domains_" 0
+					printf "newServer({ address = \"%s\", name = \"%s-%d\", pool = \"%s\", checkName=\"%s.\", checkType=\"SOA\" })\n",
+						a,name,addr,name,vals[t]
+					}
 				}
 			}
 		for(zone=0;zone<100;zone++) {
@@ -56,4 +84,3 @@ awk '{
 			}
 		}
 	}' ${tmp}
-rm -rf ${tmp}
