@@ -1,18 +1,29 @@
 #! /bin/sh
 
 conf=$1
-tmp="$(mktemp)"
-yq -o shell ${conf} > ${tmp}
+if test -z "${conf}"; then echo "ERROR: Usage: $0 <easy-conf.yaml>"; exit 1; fi
 
-awk '{
+yq -o props ${conf} | awk '{
 	x=index($0,"=");
-	v = substr($0,x+1)
-	if (substr(v,1,1)=="'"'"'") v = substr(v,2,length(v)-2)
-	vals[substr($0,1,x-1)] = v
+	if (x > 0) {
+		v = substr($0,x+2)
+		t = substr($0,1,x-2)
+		if (t != "") vals[t] = v
+		}
 	}
 	END {
-	print "setLocal(\"0.0.0.0:53\", { reusePort = true })"
-	print "addLocal(\"[::]:53\", { reusePort = true })"
+	if ("listen.0" in vals) {
+		fn="setLocal"
+		for(i=0;(("listen." i) in vals);i++) {
+			ip = vals["listen." i]
+			if (index(ip,":")==0) ip = ip ":53"
+			printf "%s(\"%s\", { reusePort = true })\n",fn,ip
+			fn = "addLocal"
+			}
+	} else {
+		print "setLocal(\"0.0.0.0:53\", { reusePort = true })"
+		print "addLocal(\"[::]:53\", { reusePort = true })"
+		}
 
 	if ((ENVIRON["DNSDIST_STATS_KEY"]!="")&&(ENVIRON["DNSDIST_STATS_ACL"]!="")) {
 		print "webserver(\"0.0.0.0:8083\")"
@@ -20,40 +31,65 @@ awk '{
 			ENVIRON["DNSDIST_STATS_KEY"],ENVIRON["DNSDIST_STATS_KEY"],ENVIRON["DNSDIST_STATS_ACL"]
 		}
 
-	printf "setACL({ "; pfx="";
-	for(i=0;i<100;i++) {
-		v = vals["allow_" i]
-		if (v=="") break;
-		printf "%s\"%s\"",pfx,v; pfx=","
-		}
-	print "})"
-	for(pool=0;pool<100;pool++) {
-		t = "pools_" pool "_name"
-		name = vals[t]
-		if (name=="") break;
-		for(addr=0;addr<100;addr++) {
-			t = "pools_" pool "_servers_" addr
-			a = vals[t]
-			if (a=="") break;
-			if (index(a,":")==0) a = a ":53"
-			if (name=="default") {
-				t = "pools_" pool "_test"
-				if (vals[t]!="")
-					printf "newServer({ address = \"%s\", name = \"%s-%d\", checkName=\"%s.\", checkType=\"SOA\" })\n",a,name,addr,vals[t]
-				else
-					printf "newServer({ address = \"%s\", name = \"%s-%d\" })\n",a,name,addr
-			} else {
-				t = "pools_" pool "_test"
-				if (vals[t] == "") t = "pools_" pool "_domains_" 0
-				printf "newServer({ address = \"%s\", name = \"%s-%d\", pool = \"%s\", checkName=\"%s.\", checkType=\"SOA\" })\n",
-					a,name,addr,name,vals[t]
-				}
+	print "function healthCheckNoRD(qname, qtype, qclass, dh)"
+	print "  dh:setRD(false)"
+	print "  return qname, qtype, qclass"
+	print "end"
+
+	printf "setACL({"; pfx="";
+	if ("allow.0" in vals) {
+		for(i=0;(("allow." i) in vals);i++) {
+			v = vals["allow." i]
+			printf "%s \"%s\"",pfx,v; pfx=","
 			}
-		for(zone=0;zone<100;zone++) {
-			t = "pools_" pool "_domains_" zone
+	} else {
+		printf "\"0.0.0.0/0\" , \"::/0\""
+		}
+
+	print " })"
+
+	chkfn = ""
+	if ((vals["allow_rd"]!="")&&((vals["allow_rd"]=="0")||(vals["allow_rd"]=="false"))) {
+		print "addAction(RDRule(), DropAction())"
+		chkfn = ", checkFunction = healthCheckNoRD"
+		}
+
+	if (!("pools.0.name" in vals)) {
+		print "error(\"ERROR: No pools defined in your config\""
+		exit(1)
+		}
+
+	for(p=0;(("pools." p ".name") in vals);p++) {
+		pool = "pools." p
+		name = vals[pool ".name"]
+		if (name=="") break;
+
+		for(a=0;((pool ".servers." a) in vals);a++) {
+			t = pool ".servers." a
+			ip = vals[t]
+			if (index(ip,":")==0) ip = ip ":53"
+			start = sprintf("newServer({ address = \"%s\", name = \"%s-%d\"%s",ip,name,a,chkfn)
+			tst = "";
+
+			if (vals[pool ".test"]!="") tst = vals[pool ".test"]
+			if (name != "default") {
+				pool_part=sprintf(", pool = \"%s\"",name);
+				tst = vals[pool ".domains.0"];
+				}
+			if (tst != "") test_part = sprintf(", checkName=\"%s.\", checkType=\"SOA\"",tst); else test_part="";
+			printf "%s%s%s })\n",start,pool_part,test_part
+			}
+
+		if (vals[pool ".cache"]) {
+			if (pool ".fail_ttl" in vals) fail = int(vals[pool ".fail_ttl"]); else fail=60;
+			printf "local %sCache = newPacketCache(%d, { maxTTL = 86400, minTTL = 0, temporaryFailureTTL = %d })\n",name,vals[pool ".cache"],fail
+			printf "getPool(\"%s\"):setCache(%sCache)\n",(name=="default")?"":name,name
+			}
+
+		for(zone=0;(!(pool "_domains_0") in vals);zone++) {
+			t = pool "_domains_" zone
 			if (vals[t]=="") break;
 			printf "addAction(QNameSuffixRule({ \"%s\" }), PoolAction(\"%s\"))\n",vals[t],name
 			}
 		}
 	}' ${tmp}
-rm -rf ${tmp}

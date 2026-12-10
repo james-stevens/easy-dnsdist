@@ -2,8 +2,9 @@
 
 conf="/run/dnsdist.conf"
 /usr/local/bin/make_lua_conf /opt/data/etc/easy-dnsdist.yaml > ${conf}
-if ! dnsdist --config ${conf} --check-config 2>&1 | logger -t dnsdist-check-config
+if ! out=$(dnsdist --config ${conf} --check-config 2>&1)
 	then
+		echo "${out}" | logger -t dnsdist-check-config
 		exec sleep 15151
 	fi
 
