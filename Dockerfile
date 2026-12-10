@@ -9,7 +9,8 @@ RUN rm -fr /run /tmp
 RUN ln -s /dev/shm /run
 RUN ln -s /dev/shm /tmp
 
-RUN apk add dnsdist yq
+RUN apk add dnsdist
+RUN apk add yq
 
 COPY bin /usr/local/bin/
 COPY inittab /etc/inittab
