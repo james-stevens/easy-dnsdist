@@ -31,6 +31,11 @@ yq -o props ${conf} | awk '{
 			ENVIRON["DNSDIST_STATS_KEY"],ENVIRON["DNSDIST_STATS_KEY"],ENVIRON["DNSDIST_STATS_ACL"]
 		}
 
+	print "function healthCheckNoRD(qname, qtype, qclass, dh)"
+	print "  dh:setRD(false)"
+	print "  return qname, qtype, qclass"
+	print "end"
+
 	printf "setACL({"; pfx="";
 	if ("allow.0" in vals) {
 		for(i=0;(("allow." i) in vals);i++) {
@@ -42,8 +47,12 @@ yq -o props ${conf} | awk '{
 		}
 
 	print " })"
-	if ((vals["allow_rd"]!="")&&((vals["allow_rd"]=="0")||(vals["allow_rd"]=="false")))
+
+	chkfn = ""
+	if ((vals["allow_rd"]!="")&&((vals["allow_rd"]=="0")||(vals["allow_rd"]=="false"))) {
 		print "addAction(RDRule(), DropAction())"
+		chkfn = ", checkFunction = healthCheckNoRD"
+		}
 
 	if (!("pools.0.name" in vals)) {
 		print "error(\"ERROR: No pools defined in your config\""
@@ -59,7 +68,7 @@ yq -o props ${conf} | awk '{
 			t = pool ".servers." a
 			ip = vals[t]
 			if (index(ip,":")==0) ip = ip ":53"
-			start = sprintf("newServer({ address = \"%s\", name = \"%s-%d\"",ip,name,a)
+			start = sprintf("newServer({ address = \"%s\", name = \"%s-%d\"%s",ip,name,a,chkfn)
 			tst = "";
 
 			if (vals[pool ".test"]!="") tst = vals[pool ".test"]
